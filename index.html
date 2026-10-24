@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Berkeley Quantum Devices Group - Lab Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #ffffff;
+            color: #1f2328;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px 16px;
+            padding: 16px 24px;
+            border-bottom: 1px solid #d0d7de;
+        }
+        header h1 { font-size: 20px; font-weight: 600; }
+        .header-info { color: #24292f; font-size: 13px; }
+        .time-buttons { display: flex; gap: 6px; align-items: center; }
+        .time-btn {
+            background: #f0f0f0;
+            border: 1px solid #d0d7de;
+            color: #24292f;
+            padding: 4px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .time-btn:hover { border-color: #0969da; color: #1f2328; }
+        .time-btn.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            padding: 20px 24px;
+        }
+        .card {
+            background: #ffffff;
+            border: 1px solid #d0d7de;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            border-bottom: 1px solid #d0d7de;
+        }
+        .card-header h2 { font-size: 15px; font-weight: 600; }
+        .latest-value { font-size: 13px; color: #24292f; }
+        .latest-value span { font-weight: 600; }
+        .latest-value span.ok { color: #1a7f37; }
+        .latest-value span.alert { color: #cf222e; }
+        .card-status {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 6px 16px;
+            border-bottom: 1px solid #d0d7de;
+            font-size: 12px;
+            color: #24292f;
+        }
+        .status-item { display: flex; align-items: center; gap: 4px; }
+        .status-item .check { color: #1a7f37; }
+        .status-item .cross { color: #cf222e; }
+        .chart-container { width: 100%; height: 250px; }
+        .angstrom-section { display: flex; flex-wrap: wrap; gap: 16px; padding: 0 24px 20px; }
+        .angstrom-card {
+            background: #ffffff;
+            border: 1px solid #d0d7de;
+            border-radius: 8px;
+            overflow: hidden;
+            width: calc((100% - 32px) / 3);
+        }
+        .angstrom-card .card-header { padding: 12px 16px; border-bottom: 1px solid #d0d7de; }
+        .angstrom-card .card-header h2 { font-size: 15px; font-weight: 600; }
+        .angstrom-chart { width: 100%; height: 250px; }
+        .trace-toggles { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 16px; border-bottom: 1px solid #d0d7de; }
+        .trace-toggle {
+            display: flex; align-items: center; gap: 5px;
+            font-size: 13px; color: #24292f; cursor: pointer; user-select: none;
+        }
+        .trace-toggle input { cursor: pointer; }
+        .banner {
+            display: none;
+            margin: 16px 24px 0;
+            padding: 10px 14px;
+            border: 1px solid #cf222e;
+            border-radius: 6px;
+            background: rgba(207, 34, 46, 0.1);
+            color: #cf222e;
+            font-size: 13px;
+        }
+        .tabs {
+            display: flex;
+            gap: 4px;
+            padding: 0 24px;
+            border-bottom: 1px solid #d0d7de;
+        }
+        .tab {
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            padding: 10px 12px;
+            font-size: 14px;
+            color: #57606a;
+            cursor: pointer;
+        }
+        .tab:hover { color: #1f2328; }
+        .tab.active { color: #1f2328; font-weight: 600; border-bottom-color: #fd8c73; }
+        .tab-panel[hidden] { display: none; }
+        .ws-section { padding-top: 20px; }
+        .ws-board { margin: 20px 24px; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+        .ws-board .card-header { flex-wrap: wrap; gap: 6px 16px; }
+        .ws-board .card-header h2 { font-size: 20px; }
+        .ws-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 16px; color: #24292f; }
+        .ws-legend .ramp { display: inline-block; width: 72px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px; }
+        .ramp-queue { background: linear-gradient(90deg, #e0f5ef, #a3e3d2, #4cc7a8, #00a07f, #005c49); }
+        .ramp-cores { background: linear-gradient(90deg, #e3eefc, #9dc8f7, #519ced, #2370cd, #0e3d7e); }
+        .ramp-mem { background: linear-gradient(90deg, #fdeee5, #f9c4a6, #f28c55, #d9561a, #8a3209); }
+        .ws-legend .nodata { display: inline-block; width: 14px; height: 10px; border: 1px dashed #8c959f; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+        #ws-strip { width: 100%; }
+        .ws-m { border-bottom: 1px solid #d0d7de; }
+        .ws-m:last-child { border-bottom: none; }
+        .ws-detail { background: #f6f8fa; border-top: 1px dashed #d0d7de; padding: 4px 0; }
+        /* Narrow screens: the machine's name and its "now" readings move to a line above its strip. */
+        .ws-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 14px 0; font-size: 15px; color: #24292f; }
+        .ws-head[hidden] { display: none; }
+        .ws-head .nm { font-size: 18px; font-weight: 700; color: #57606a; margin-right: 4px; }
+        .ws-head .nm.link { color: #0969da; cursor: pointer; }
+        .ws-head .off { color: #57606a; }
+        .ws-legend > span { white-space: nowrap; }
+        .no-data {
+            display: flex; align-items: center; justify-content: center;
+            height: 100%; color: #656d76; font-size: 13px;
+        }
+        @media (max-width: 1000px) {
+            .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .angstrom-card { width: calc((100% - 16px) / 2); }
+        }
+        @media (max-width: 600px) {
+            header { padding: 12px 16px; }
+            .grid { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+            .angstrom-section { padding: 0 16px 16px; }
+            .angstrom-card { width: 100%; }
+            .banner { margin: 12px 16px 0; }
+            .tabs { padding: 0 16px; }
+            .ws-section { padding-top: 16px; }
+            .ws-board { margin: 12px 8px; }
+            .ws-legend { font-size: 15px; }
+            .ws-legend > span { white-space: normal; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Berkeley Quantum Devices Group - Lab Dashboard</h1>
+        <div class="time-buttons">
+            <button class="time-btn" data-window="1h">1 Hour</button>
+            <button class="time-btn" data-window="12h">12 Hours</button>
+            <button class="time-btn active" data-window="24h">24 Hours</button>
+            <button class="time-btn" data-window="3d">3 Days</button>
+            <button class="time-btn" data-window="1w">1 Week</button>
+            <button class="time-btn" data-window="1m">1 Month</button>
+            <button class="time-btn" data-window="6m">6 Months</button>
+        </div>
+        <div class="header-info" style="text-align: right;">
+            <span id="site-link" style="display:none; font-size: 13px;">Return to <a href="https://quantumdevices.berkeley.edu" style="color: #0969da; text-decoration: none;">Quantum Devices Group</a> website</span>
+            <br id="site-link-br" style="display:none;">
+            <span id="last-updated"></span>
+        </div>
+    </header>
+    <div class="banner" id="banner"></div>
+    <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="lab">Lab</button>
+        <button class="tab" data-tab="workstations">Workstations</button>
+    </nav>
+    <div class="tab-panel" id="panel-lab">
+    <div class="grid" id="grid"></div>
+    <div class="angstrom-section" id="bottom-row">
+        <div class="angstrom-card">
+            <div class="card-header">
+                <h2>Angstrom</h2>
+                <div class="latest-value">Evap: <span id="val-angstrom-evap"></span> | Oxid: <span id="val-angstrom-oxid"></span></div>
+            </div>
+            <div class="trace-toggles" id="angstrom-toggles">
+                <label class="trace-toggle" style="margin-left:auto">
+                    <input type="checkbox" id="angstrom-log-toggle" checked> Log Scale
+                </label>
+            </div>
+            <div class="angstrom-chart" id="angstrom-chart"></div>
+        </div>
+    </div>
+    </div>
+    <div class="tab-panel" id="panel-workstations" hidden>
+        <!-- All workstations on one shared time axis (MACHINES below), drawn by renderWsStrip(). -->
+        <div class="ws-board">
+            <div class="card-header">
+                <h2>Workstation load</h2>
+                <div class="ws-legend">
+                    <span>Queue reserved<span class="ramp ramp-queue"></span>0–100 % of the queue's cores</span>
+                    <span>Cores busy<span class="ramp ramp-cores"></span>0–100 % of the machine's cores</span>
+                    <span>Memory used<span class="ramp ramp-mem"></span>0–100 % of its RAM</span>
+                    <span><span class="nodata"></span>no readings</span>
+                    <span style="color:#57606a">Click a machine for its line charts</span>
+                </div>
+            </div>
+            <div id="ws-strip"></div>
+        </div>
+    </div>
+
+    <script>
+        const ORDER = ['DF1', 'DF2', 'DF3', 's200a', 's200b', 'Lakeshore331'];
+        const DF_IDS = new Set(['DF1', 'DF2', 'DF3']);
+        const S200_IDS = new Set(['s200a', 's200b']);
+        const REFRESH_MS = 60000;
+        // The same page serves the lab dashboard (Flask, /api/data) and the public GitHub
+        // Pages copy, which reads one file written by export_static.py (1 week by default).
+        const STATIC_URL = 'data/status.json';
+        const STATIC_STALE_MIN = 30;
+        const WINDOW_HOURS = { '1h': 1, '12h': 12, '24h': 24, '3d': 72, '1w': 168, '1m': 720, '6m': 4320 };
+        // Normal logging intervals stay under ~20 min; a longer gap is an outage, and the
+        // line is broken there instead of drawn straight across. Thinned data (the live
+        // 1m/6m views) has wider spacing, so the threshold also scales with the median step.
+        const GAP_MIN = 30;
+        let staticMode = false;
+        let currentWindow = '24h';
+        let lastData = null;
+        let showStill = { DF1: true, DF2: true, DF3: true };
+        let mxcLogScale = { DF1: true, DF2: true, DF3: true };
+        let showPressure = { s200a: false, s200b: false };
+
+        const ANGSTROM_TRACES = [
+            { channel: 'Quantum.Evaporation.Pressure', label: 'Evap', color: '#0969da', yaxis: 'y' },
+            { channel: 'Quantum.Oxidation.Pressure', label: 'Oxid', color: '#bf5700', yaxis: 'y' },
+            { channel: 'Quantum.Evaporation.Cryo Temperature', label: 'Cryo', color: '#1a7f37', yaxis: 'y2' },
+        ];
+        let angstromVisible = { 'Quantum.Evaporation.Pressure': true, 'Quantum.Oxidation.Pressure': true, 'Quantum.Evaporation.Cryo Temperature': false };
+        let lastAngstromData = null;
+        let angstromLogScale = true;
+
+        // Simulation workstations, one card each (the list in app.py must match). Each logs CPU
+        // as % of all its logical threads; it is drawn as physical cores busy (threads x %,
+        // capped at the core count: a simulation runs one rank per core, and a core with both
+        // threads busy is still one core), on the same axis as the cores its queue has
+        // reserved (slots at most). The axis spans the machine's physical cores.
+        const MACHINES = [
+            { id: 'WS1', cores: 10, threads: 20, slots: 8, memGiB: 128 },    // Windows 11 + WSL: Palace, COMSOL, HFSS; 2 cores left free
+            { id: 'WS2', cores: 18, threads: 36, slots: 16, memGiB: 256 },   // Windows + WSL: Palace, COMSOL, HFSS; 2 cores left for the desktop user
+            { id: 'WS3', cores: 10, threads: 20, slots: 8, memGiB: 256 },    // Windows 11 + WSL: Palace, COMSOL, HFSS; 2 cores left free
+            { id: 'WS4', cores: 18, threads: 36, slots: 16, memGiB: 256 },   // Windows 11 + WSL: Palace and COMSOL (HFSS once Ansys 2024 R1 is in); 2 cores left free
+            { id: 'WS5', cores: 64, threads: 128, slots: 62, memGiB: 512 },  // Windows 11 + WSL: Palace, COMSOL, HFSS; the large-memory machine; 2 cores left free
+            { id: 'WS6', cores: 30, threads: 30, slots: 28, memGiB: 256 },   // Mac Studio: Palace
+            { id: 'WS7', cores: 32, threads: 64, slots: 30, memGiB: 256 },   // Windows 11 + WSL: mainly HFSS, also COMSOL and Palace; 2 cores left free
+        ];
+
+        function formatVal(v, unit) {
+            if (v == null) return '--';
+            if (unit === 'K' && v < 1) return (v * 1000).toFixed(1) + ' mK';
+            if (v >= 1000) return v.toFixed(0) + ' ' + unit;
+            if (v >= 100) return v.toFixed(1) + ' ' + unit;
+            return v.toFixed(2) + ' ' + unit;
+        }
+
+        function buildCards() {
+            const grid = document.getElementById('grid');
+            for (const id of ORDER) {
+                let statusRow = '';
+                if (DF_IDS.has(id)) {
+                    statusRow = `
+                        <div class="card-status" id="status-${id}">
+                            <div class="status-item">Water In: <span id="water-${id}">--</span></div>
+                            <div class="status-item">Compressor: <span id="comp-${id}">--</span></div>
+                            <label class="trace-toggle" style="margin-left:auto">
+                                <input type="checkbox" id="toggle-log-${id}" checked> Log Scale
+                            </label>
+                            <label class="trace-toggle">
+                                <input type="checkbox" id="toggle-still-${id}" checked> Still
+                            </label>
+                        </div>`;
+                } else if (S200_IDS.has(id)) {
+                    statusRow = `
+                        <div class="card-status" id="status-${id}">
+                            <label class="trace-toggle" style="margin-left:auto">
+                                <input type="checkbox" id="toggle-pressure-${id}"> Pressure
+                            </label>
+                        </div>`;
+                }
+                grid.innerHTML += `
+                    <div class="card" id="card-${id}">
+                        <div class="card-header">
+                            <h2 id="label-${id}"></h2>
+                            <div class="latest-value">Latest: <span id="val-${id}"></span></div>
+                        </div>${statusRow}
+                        <div class="chart-container" id="chart-${id}"></div>
+                    </div>`;
+            }
+        }
+
+        // Timestamps are naive lab-local strings; parsing both sides the same way keeps the
+        // comparison consistent whatever the viewer's time zone.
+        function parseLocal(s) { return new Date(s.replace(' ', 'T')); }
+
+        // /api/data already returns the requested window; the static file is cut here.
+        function windowed(series, end) {
+            if (!staticMode) return series;
+            const cutoff = parseLocal(end).getTime() - WINDOW_HOURS[currentWindow] * 3600e3;
+            const i = series.timestamps.findIndex(t => parseLocal(t).getTime() >= cutoff);
+            const from = i < 0 ? series.timestamps.length : i;
+            return { ...series, timestamps: series.timestamps.slice(from), values: series.values.slice(from) };
+        }
+
+        function breakGaps(series) {
+            const ms = series.timestamps.map(t => parseLocal(t).getTime());
+            const steps = ms.slice(1).map((m, i) => m - ms[i]).sort((a, b) => a - b);
+            const median = steps.length ? steps[Math.floor(steps.length / 2)] : 0;
+            const limit = Math.max(GAP_MIN * 60e3, 3 * median);
+            const ts = [], vs = [];
+            series.timestamps.forEach((t, i) => {
+                if (i > 0 && ms[i] - ms[i - 1] > limit) { ts.push(t); vs.push(null); }
+                ts.push(t); vs.push(series.values[i]);
+            });
+            return { ...series, timestamps: ts, values: vs };
+        }
+
+        function showNoData(divId) {
+            Plotly.purge(divId);
+            document.getElementById(divId).innerHTML = '<div class="no-data">No data in this window</div>';
+        }
+
+        function clearNoData(divId) {
+            const empty = document.querySelector('#' + divId + ' .no-data');
+            if (empty) empty.remove();
+        }
+
+        function setBanner(text) {
+            const banner = document.getElementById('banner');
+            banner.textContent = text || '';
+            banner.style.display = text ? 'block' : 'none';
+        }
+
+        function renderChart(divId, data, overlay) {
+            if (!data.values.length && !(overlay && overlay.values.length)) { showNoData(divId); return; }
+            clearNoData(divId);
+            data = breakGaps(data);
+            if (overlay) overlay = breakGaps(overlay);
+            const colors = data.values.map(v => v > 5 ? '#cf222e' : '#1a7f37');
+            // An overlay switched on but without data in this window draws as a plain chart.
+            const hasOverlay = overlay && overlay.timestamps.length > 0;
+            const traces = [{
+                x: data.timestamps,
+                y: data.values,
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: data.traceName || 'Value',
+                line: { color: '#1a7f37', width: 0.75 },
+                marker: { color: colors, size: 3 },
+                showlegend: hasOverlay,
+            }];
+            if (hasOverlay) {
+                traces.push({
+                    x: overlay.timestamps,
+                    y: overlay.values,
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    name: overlay.name,
+                    line: { color: '#0969da', width: 0.75 },
+                    marker: { size: 3 },
+                    yaxis: 'y2',
+                });
+            }
+            const layout = {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'rgba(0,0,0,0.03)',
+                // Log overlays label ticks as 2.5×10⁹, which needs the extra room on the right.
+                margin: { t: hasOverlay ? 26 : 8, r: hasOverlay ? (overlay.logScale ? 76 : 52) : 12, b: 36, l: 52 },
+                xaxis: {
+                    type: 'date',
+                    gridcolor: 'rgba(0,0,0,0.1)',
+                    tickfont: { color: '#24292f', size: 10 },
+                },
+                yaxis: {
+                    title: { text: data.axisTitle || data.unit, font: { color: hasOverlay ? '#1a7f37' : '#24292f', size: 11 } },
+                    gridcolor: 'rgba(0,0,0,0.1)',
+                    tickfont: { color: '#24292f', size: 10 },
+                    type: data.logScale ? 'log' : 'linear',
+                },
+                font: { color: '#24292f' },
+            };
+            if (hasOverlay) {
+                layout.yaxis2 = {
+                    title: { text: overlay.axisTitle || overlay.unit, font: { color: '#0969da', size: 11 } },
+                    tickfont: { color: '#0969da', size: 10 },
+                    overlaying: 'y',
+                    side: 'right',
+                    gridcolor: 'rgba(0,0,0,0.0)',
+                    type: overlay.logScale ? 'log' : 'linear',
+                    exponentformat: 'power',
+                };
+                // Above the plot, so it never covers the right-hand axis labels.
+                layout.legend = { x: 0, y: 1, xanchor: 'left', yanchor: 'bottom', orientation: 'h', font: { color: '#24292f', size: 11 } };
+            }
+            Plotly.react(divId, traces, layout, { responsive: true, displayModeBar: false });
+        }
+
+        document.getElementById('angstrom-log-toggle').addEventListener('change', function() {
+            angstromLogScale = this.checked;
+            renderAngstromChart();
+        });
+
+        function buildAngstromToggles() {
+            const container = document.getElementById('angstrom-toggles');
+            for (const t of ANGSTROM_TRACES) {
+                const lbl = document.createElement('label');
+                lbl.className = 'trace-toggle';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = angstromVisible[t.channel];
+                cb.addEventListener('change', () => {
+                    angstromVisible[t.channel] = cb.checked;
+                    renderAngstromChart();
+                });
+                const swatch = document.createElement('span');
+                swatch.style.cssText = 'width:10px;height:10px;border-radius:2px;background:' + t.color;
+                lbl.appendChild(cb);
+                lbl.appendChild(swatch);
+                lbl.appendChild(document.createTextNode(' ' + t.label));
+                container.appendChild(lbl);
+            }
+        }
+
+        function renderAngstromChart() {
+            if (!lastAngstromData) return;
+            const traces = [];
+            let hasPressure = false;
+            let hasTemp = false;
+            for (const t of ANGSTROM_TRACES) {
+                if (!angstromVisible[t.channel]) continue;
+                const d = lastAngstromData[t.channel];
+                if (!d || !d.values.length) continue;
+                const g = breakGaps(d);
+                const isTemp = t.channel.includes('Temperature');
+                if (isTemp) hasTemp = true; else hasPressure = true;
+                traces.push({
+                    x: g.timestamps, y: g.values,
+                    type: 'scatter', mode: 'lines+markers',
+                    name: t.label,
+                    line: { color: t.color, width: 0.75 },
+                    marker: { size: 3 },
+                    yaxis: isTemp ? 'y2' : 'y',
+                });
+            }
+            if (!traces.length) { showNoData('angstrom-chart'); return; }
+            clearNoData('angstrom-chart');
+            const layout = {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'rgba(0,0,0,0.03)',
+                margin: { t: 26, r: hasPressure && hasTemp ? 60 : 12, b: 36, l: 60 },
+                xaxis: { type: 'date', gridcolor: 'rgba(0,0,0,0.1)', tickfont: { color: '#24292f', size: 10 } },
+                yaxis: {
+                    title: { text: hasPressure ? 'nTorr' : '', font: { color: '#24292f', size: 11 } },
+                    gridcolor: 'rgba(0,0,0,0.1)',
+                    tickfont: { color: '#24292f', size: 10 },
+                    autorange: true,
+                    type: angstromLogScale ? 'log' : 'linear',
+                    exponentformat: 'power',
+                    visible: hasPressure,
+                },
+                yaxis2: {
+                    title: { text: hasTemp ? 'K' : '', font: { color: '#24292f', size: 11 } },
+                    gridcolor: 'rgba(0,0,0,0.1)',
+                    tickfont: { color: '#24292f', size: 10 },
+                    overlaying: 'y',
+                    side: 'right',
+                    autorange: true,
+                    type: angstromLogScale ? 'log' : 'linear',
+                    exponentformat: 'power',
+                    visible: hasTemp,
+                },
+                legend: { x: 0, y: 1, xanchor: 'left', yanchor: 'bottom', orientation: 'h', font: { color: '#24292f', size: 11 } },
+                font: { color: '#24292f' },
+            };
+            Plotly.react('angstrom-chart', traces, layout, { responsive: true, displayModeBar: false });
+        }
+
+        async function detectMode() {
+            try {
+                const resp = await fetch(STATIC_URL, { method: 'HEAD', cache: 'no-store' });
+                staticMode = resp.ok;
+            } catch (e) {
+                staticMode = false;
+            }
+            if (staticMode) {
+                document.getElementById('site-link').style.display = '';
+                document.getElementById('site-link-br').style.display = '';
+            }
+        }
+
+        async function refresh() {
+            try {
+                const url = staticMode ? STATIC_URL : '/api/data?window=' + currentWindow;
+                const resp = await fetch(url, { cache: 'no-cache' });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                lastData = await resp.json();
+                setBanner(null);
+                render();
+            } catch (e) {
+                console.error('Refresh failed:', e);
+                setBanner('Could not load data. Retrying every minute.');
+            }
+        }
+
+        // Toggles and (in static mode) window changes redraw from lastData without fetching.
+        function render() {
+            const data = lastData;
+            if (!data) return;
+            const end = data.updated;
+            if (staticMode) {
+                // Offer only the windows the exported file covers.
+                document.querySelectorAll('.time-btn').forEach(btn => {
+                    btn.hidden = WINDOW_HOURS[btn.dataset.window] > data.hours;
+                });
+                if (WINDOW_HOURS[currentWindow] > data.hours) selectWindow('24h');
+                const ageMin = (Date.now() - new Date(data.exported_at).getTime()) / 60000;
+                if (ageMin > STATIC_STALE_MIN) {
+                    setBanner('Data is stale: last export was ' + Math.round(ageMin) +
+                        ' min ago. The lab monitor may be offline.');
+                }
+            }
+            document.getElementById('last-updated').textContent = 'Updated: ' + end + ' (Berkeley time)';
+            for (const id of ORDER) {
+                const inst = windowed(data.instruments[id], end);
+                document.getElementById('label-' + id).textContent = inst.label;
+                const valEl = document.getElementById('val-' + id);
+                valEl.textContent = formatVal(inst.latest, inst.unit);
+                valEl.className = (inst.latest != null && inst.latest >= 5) ? 'alert' : 'ok';
+                // Out of the thermometer's calibration range the BlueFors software stops logging T,
+                // so the last reading is stale; show the range end it is beyond instead.
+                const fmtLimit = v => v < 1 ? +(v * 1000).toPrecision(3) + ' mK' : +v.toPrecision(3) + ' K';
+                if (inst.mxc_limits && inst.mxc_range === 1) {
+                    valEl.textContent = '> ' + fmtLimit(inst.mxc_limits[1]);
+                    valEl.className = 'alert';
+                } else if (inst.mxc_limits && inst.mxc_range === -1) {
+                    valEl.textContent = '< ' + fmtLimit(inst.mxc_limits[0]);
+                    valEl.className = 'ok';
+                }
+                if (DF_IDS.has(id)) {
+                    inst.logScale = mxcLogScale[id];
+                    inst.axisTitle = 'Mixing Chamber Temp (K)';
+                }
+                let overlay = null;
+                if (DF_IDS.has(id) && showStill[id] && inst.ch5_timestamps) {
+                    overlay = windowed({ timestamps: inst.ch5_timestamps, values: inst.ch5_values, name: 'Still', unit: 'K', axisTitle: 'Still Temp (K)' }, end);
+                    inst.traceName = 'MXC';
+                } else if (S200_IDS.has(id) && showPressure[id] && inst.pressure_timestamps) {
+                    overlay = windowed({ timestamps: inst.pressure_timestamps, values: inst.pressure_values, name: 'P', unit: 'nTorr', logScale: true }, end);
+                    inst.traceName = 'T';
+                }
+                renderChart('chart-' + id, inst, overlay);
+                if (DF_IDS.has(id)) {
+                    const waterEl = document.getElementById('water-' + id);
+                    if (inst.water_temp != null) {
+                        const waterOk = inst.water_temp < 21;
+                        waterEl.innerHTML = '<span style="color:' + (waterOk ? '#1a7f37' : '#cf222e') + '">' + inst.water_temp.toFixed(1) + ' °C</span>';
+                    } else {
+                        waterEl.textContent = '--';
+                    }
+                    const compEl = document.getElementById('comp-' + id);
+                    if (inst.compressor_on === true) {
+                        compEl.innerHTML = '<span class="check">&#10003;</span>';
+                    } else if (inst.compressor_on === false) {
+                        compEl.innerHTML = '<span class="cross">&#10007;</span>';
+                    } else {
+                        compEl.textContent = '--';
+                    }
+                }
+            }
+            // Angstrom
+            if (data.angstrom) {
+                lastAngstromData = {};
+                for (const [ch, d] of Object.entries(data.angstrom)) {
+                    lastAngstromData[ch] = windowed(d, end);
+                }
+                const evap = data.angstrom['Quantum.Evaporation.Pressure'];
+                const oxid = data.angstrom['Quantum.Oxidation.Pressure'];
+                const fmtTorr = v => (v / 1e9).toExponential(1).replace('e+', 'E').replace('e-', 'E-') + ' Torr';
+                document.getElementById('val-angstrom-evap').textContent = evap && evap.latest != null ? fmtTorr(evap.latest) : '--';
+                document.getElementById('val-angstrom-oxid').textContent = oxid && oxid.latest != null ? fmtTorr(oxid.latest) : '--';
+                renderAngstromChart();
+            }
+            // Simulation workstations: one strip per machine on a shared time axis. Drawn only while
+            // its tab shows: a hidden board has no width, so the layout (wide or narrow) cannot be
+            // chosen, and redrawing it on top of the tab switch's resize collapsed the rows.
+            wsLast = [data, end];
+            if (currentTab === 'workstations') renderWsStrip(data, end); else wsStale = true;
+        }
+
+        // Workstation strip: every machine on one shared time axis, three thin rows each (queue cores
+        // reserved, cores busy, memory used), each as a fraction of that machine, so 16- and 30-core
+        // machines read alike. Readings (every 5 min) are averaged into bins sized to the window;
+        // empty bins stay blank. Clicking a machine opens its line charts below the strip.
+        const WS_ALL = ['WS1', 'WS2', 'WS3', 'WS4', 'WS5', 'WS6', 'WS7'];   // rows, in number order; not yet in MACHINES = not on the queue yet
+        const WS_BIN_MIN = { '1h': 5, '12h': 5, '24h': 5, '3d': 20, '1w': 60, '1m': 240, '6m': 1440 };
+        const WS_KINDS = [   // colours: validated as a set (queue aqua, cores blue, memory orange)
+            { key: 'queue', label: 'queue', color: '#00a07f', scale: [[0, '#e0f5ef'], [0.25, '#a3e3d2'], [0.5, '#4cc7a8'], [0.75, '#00a07f'], [1, '#005c49']] },
+            { key: 'cores', label: 'busy', color: '#2370cd', scale: [[0, '#e3eefc'], [0.25, '#9dc8f7'], [0.5, '#519ced'], [0.75, '#2370cd'], [1, '#0e3d7e']] },
+            { key: 'mem', label: 'memory', color: '#e76624', scale: [[0, '#fdeee5'], [0.25, '#f9c4a6'], [0.5, '#f28c55'], [0.75, '#d9561a'], [1, '#8a3209']] },
+        ];
+        const NK = WS_KINDS.length;
+        const wsOpen = new Set();   // machines whose line charts are open
+        let wsLast = null;          // [data, end] of the last render, for re-drawing after a click
+        let wsStale = false;        // new data arrived while the Workstations tab was hidden
+        const pad2 = v => String(v).padStart(2, '0');
+        const localStr = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+        function binMeans(series, t0, binMs, n, f) {
+            const sum = new Array(n).fill(0), cnt = new Array(n).fill(0);
+            if (series) series.timestamps.forEach((t, i) => {
+                const v = series.values[i];
+                if (v == null) return;
+                const b = Math.floor((parseLocal(t).getTime() - t0) / binMs);
+                if (b >= 0 && b < n) { sum[b] += f(v); cnt[b]++; }
+            });
+            return sum.map((v, i) => cnt[i] ? v / cnt[i] : null);
+        }
+        function wsToggle(id) {
+            const m = MACHINES.find(q => q.id === id);
+            if (!m || !wsLast) return;
+            if (wsOpen.has(id)) wsOpen.delete(id); else wsOpen.add(id);
+            renderWsStrip(...wsLast);
+        }
+        // Layout shared by every plot on the board: the same left and right margins, so all
+        // strips and line charts share one time axis, pixel for pixel.
+        // Wide screens put the names left of the strips and the "now" readings right of them;
+        // narrow ones (tablets in portrait, phones) put both on a line above each strip.
+        const WS_ROW = 23;
+        let wsMode = null;
+        function wsLayout() {
+            const W = document.getElementById('ws-strip').clientWidth || window.innerWidth;
+            const wide = W >= 1000, fs = wide ? 15 : 14;
+            const ml = wide ? 210 : 74, mr = wide ? 310 : 14;
+            return { wide, ml, mr, fs, font: { color: '#24292f', size: fs },
+                nticks: Math.max(3, Math.min(9, Math.floor((W - ml - mr) / 115))) };
+        }
+        window.addEventListener('resize', () => {
+            clearTimeout(window.wsResizeTimer);
+            window.wsResizeTimer = setTimeout(() => {
+                if (wsLast && currentTab === 'workstations' && wsLayout().wide !== wsMode) renderWsStrip(...wsLast);
+            }, 150);
+        });
+        function renderWsStrip(data, end) {
+            wsLast = [data, end];
+            wsStale = false;
+            const L = wsLayout();
+            wsMode = L.wide;
+            const WS_FONT = L.font;
+            const t1 = parseLocal(end).getTime();
+            const binMs = WS_BIN_MIN[currentWindow] * 60e3;
+            const n = Math.ceil(WINDOW_HOURS[currentWindow] * 3600e3 / binMs);
+            const t0 = t1 - n * binMs;
+            const x = Array.from({ length: n }, (_, i) => localStr(t0 + (i + 0.5) * binMs));
+            const xrange = [localStr(t0), localStr(t1)];
+            const long = WINDOW_HOURS[currentWindow] > 24;
+            const when = i => {
+                const a = new Date(t0 + i * binMs), b = new Date(t0 + (i + 1) * binMs);
+                const hm = d => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+                const day = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                return long ? day(a) + ' ' + hm(a) + ' – ' + (day(a) === day(b) ? '' : day(b) + ' ') + hm(b) : hm(a) + '–' + hm(b);
+            };
+            const box = document.getElementById('ws-strip');
+            WS_ALL.forEach((id, r) => {
+                const m = MACHINES.find(q => q.id === id);
+                const md = m && data.machines && data.machines[id];
+                const open = wsOpen.has(id) && !!md;
+                let blk = box.querySelector('.ws-m[data-id="' + id + '"]');
+                if (!blk) {
+                    blk = document.createElement('div');
+                    blk.className = 'ws-m'; blk.dataset.id = id;
+                    blk.innerHTML = '<div class="ws-head" hidden></div><div class="ws-hm"></div><div class="ws-detail" hidden><div class="wsd-cores"></div><div class="wsd-mem"></div></div>';
+                    box.appendChild(blk);
+                }
+                const hm = blk.querySelector('.ws-hm');
+                const first = r === 0, last = r === WS_ALL.length - 1;
+                const blank = new Array(n).fill(null), none = new Array(n).fill('');
+                const Z = WS_KINDS.map(() => [blank, blank, blank]), T = WS_KINDS.map(() => [none, none, none]);
+                const name = m ? (open ? '▾ ' : '▸ ') + '<b>' + id + '</b>' : '<b>' + id + '</b>';
+                const notes = L.wide ? [{ xref: 'paper', x: 0, xanchor: 'right', xshift: -92, yref: 'y', y: 1, showarrow: false,
+                    text: name, captureevents: !!m, font: { size: 19, color: m ? '#0969da' : '#57606a' } }] : [];
+                const nowTexts = [];
+                const nowNote = (k, text, color) => {
+                    nowTexts.push('<span' + (color ? ' class="off"' : '') + '>' + text + '</span>');
+                    if (L.wide) notes.push({ xref: 'paper', x: 1, xshift: 14, xanchor: 'left', yref: 'y', y: k, text, showarrow: false, font: { size: 15, color: color || '#24292f' } });
+                };
+                const shapes = [];
+                if (!md) {
+                    nowNote(1, m ? 'no readings yet' : 'not on the queue yet', '#57606a');
+                    shapes.push({ type: 'rect', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: -0.4, y1: 2.4, line: { color: '#8c959f', width: 1, dash: 'dot' }, fillcolor: 'rgba(0,0,0,0)' });
+                } else {
+                    const ch = c => md.channels[c] ? windowed(md.channels[c], end) : null;
+                    const resv = binMeans(ch('Queue cores'), t0, binMs, n, v => v);
+                    const busy = binMeans(ch('CPU'), t0, binMs, n, v => Math.min(v * m.threads / 100, m.cores));
+                    const mem = binMeans(ch('Memory'), t0, binMs, n, v => v);
+                    const head = i => '<b>' + id + '</b>  ' + when(i) + '<br>';
+                    const pct = (v, of) => ' (' + Math.round(100 * v / of) + ' %)';
+                    [
+                        [resv, m.slots, (v, i) => head(i) + 'queue: ' + v.toFixed(1) + ' of ' + m.slots + ' cores reserved' + pct(v, m.slots)],
+                        [busy, m.cores, (v, i) => head(i) + v.toFixed(1) + ' of ' + m.cores + ' cores busy' + pct(v, m.cores) +
+                            (resv[i] != null ? '<br>queue: ' + resv[i].toFixed(1) + ' of ' + m.slots + ' reserved' : '')],
+                        [mem, m.memGiB, (v, i) => head(i) + v.toFixed(0) + ' of ' + m.memGiB + ' GiB used' + pct(v, m.memGiB)],
+                    ].forEach(([vals, of, txt], k) => {
+                        Z[k] = Z[k].map((row, j) => j === k ? vals.map(v => v == null ? null : v / of) : row);
+                        T[k] = T[k].map((row, j) => j === k ? vals.map((v, i) => v == null ? '' : txt(v, i)) : row);
+                    });
+                    const latest = c => md.channels[c] ? md.channels[c].latest : null;
+                    // queue_now is the count of the last minute; the readings behind the bars arrive minutes later
+                    const cpu = latest('CPU'), q = md.queue_now != null ? md.queue_now : latest('Queue cores'), mm = latest('Memory');
+                    const state = q == null ? '--' : q <= 0 ? 'Free' : q >= m.slots ? 'Full' : 'Partly in use';
+                    // A reservation (qdg-reserve) is a queue job, so it is in the count; the page adds until when
+                    // the largest one holds its cores. No names here: those are in the Compute Jobs dashboard only.
+                    const held = (md.reservations || []).filter(x => x.state === 'running').sort((a, b) => b.cores - a.cores)[0];
+                    const until = x => new Date((x.t + x.secs) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                    nowNote(0, held ? '<b>Reserved</b> until ' + until(held) + ' · ' + Math.round(q) + '/' + m.slots
+                        : '<b>' + state + '</b> · ' + (q == null ? '--' : Math.round(q)) + '/' + m.slots + ' reserved');
+                    // Cores busy well beyond what the queue has handed out, in the last two readings: someone is
+                    // computing at the desktop without a reservation.
+                    const cb = ch('CPU'), qb = ch('Queue cores'), last2 = c => c ? c.values.slice(-2).filter(v => v != null) : [];
+                    const b2 = last2(cb).map(v => Math.min(v * m.threads / 100, m.cores)), q2 = last2(qb);
+                    const outside = b2.length === 2 && q2.length === 2 ? Math.min(b2[0] - q2[0], b2[1] - q2[1]) : 0;
+                    nowNote(1, (cpu == null ? '--' : Math.min(cpu * m.threads / 100, m.cores).toFixed(0)) + '/' + m.cores + (outside >= 3 ? ' busy · <b>' + Math.round(outside) + ' outside queue</b>' : ' cores busy'));
+                    nowNote(2, (mm == null ? '--' : mm.toFixed(0)) + '/' + m.memGiB + ' GiB');
+                }
+                const traces = WS_KINDS.map((kd, k) => ({
+                    x, y: [0, 1, 2], z: Z[k], text: T[k], colorscale: kd.scale,
+                    type: 'heatmap', zmin: 0, zmax: 1, showscale: false, xgap: 0, ygap: 1, hoverongaps: false,
+                    hovertemplate: '%{text}<extra></extra>',
+                }));
+                const head = blk.querySelector('.ws-head');
+                head.hidden = L.wide;
+                if (!L.wide) {
+                    head.innerHTML = '<span class="nm' + (m ? ' link' : '') + '">' + name + '</span>' + nowTexts.join('');
+                    const nm = head.querySelector('.nm');
+                    if (m) nm.onclick = () => wsToggle(id);
+                }
+                // time labels on top of the first strip and under the last one
+                const labels = first || last;
+                const mt = first ? (L.wide ? 56 : 50) : (L.wide ? 10 : 6), mb = last ? 64 : 10;
+                Plotly.react(hm, traces, {
+                    paper_bgcolor: 'transparent', plot_bgcolor: '#ffffff',
+                    height: 3 * WS_ROW + mt + mb,
+                    margin: { t: mt, r: L.mr, b: mb, l: L.ml },
+                    xaxis: { type: 'date', range: xrange, showgrid: false, fixedrange: true, showticklabels: labels, side: first ? 'top' : 'bottom',
+                        nticks: L.nticks, tickangle: 0,
+                        ticks: labels ? 'outside' : '', tickcolor: '#d0d7de', tickfont: WS_FONT },
+                    yaxis: { range: [2.5, -0.5], fixedrange: true, zeroline: false, showgrid: false, ticks: '',
+                        tickvals: [0, 1, 2], ticktext: WS_KINDS.map(k => k.label), tickfont: { color: '#57606a', size: L.fs }, ticklabelstandoff: L.wide ? 8 : 4 },
+                    shapes, annotations: notes, font: WS_FONT,
+                    hoverlabel: { bgcolor: '#ffffff', bordercolor: '#d0d7de', font: { color: '#1f2328', size: 16 } },
+                }, { responsive: true, displayModeBar: false });
+                if (!hm.dataset.wired) {   // click the machine's name or any of its cells
+                    hm.dataset.wired = '1';
+                    hm.on('plotly_clickannotation', () => wsToggle(id));
+                    hm.on('plotly_click', () => wsToggle(id));
+                }
+                hm.style.cursor = m ? 'pointer' : '';
+                // line charts, right under this machine, on the same time axis
+                const det = blk.querySelector('.ws-detail');
+                if (open) { det.hidden = false; renderWsDetail(det, m, md, end, xrange, L); }
+                else if (!det.hidden) { det.hidden = true; det.querySelectorAll('.js-plotly-plot').forEach(d => Plotly.purge(d)); }
+            });
+        }
+        // An opened machine's line charts: cores (queue reserved and busy) above memory, each
+        // on its own y-scale (two charts, not one chart with two y-scales).
+        function renderWsDetail(det, m, md, end, xrange, L) {
+            const WS_FONT = L.font;
+            const ser = (c, f) => { const s = md.channels[c]; if (!s) return null; const g = breakGaps(windowed(s, end)); return { x: g.timestamps, y: g.values.map(v => v == null ? null : f(v)) }; };
+            const r = ser('Queue cores', v => v), b = ser('CPU', v => Math.min(v * m.threads / 100, m.cores)), mm = ser('Memory', v => v);
+            const base = (label, max, showX) => ({
+                paper_bgcolor: 'transparent', plot_bgcolor: '#ffffff',
+                height: 170 + (showX ? 50 : 0) + (L.wide ? 0 : 28),
+                margin: { t: L.wide ? 10 : 38, r: L.mr, b: showX ? 60 : 10, l: L.ml },
+                xaxis: { type: 'date', range: xrange, showticklabels: showX, gridcolor: 'rgba(0,0,0,0.08)', tickfont: WS_FONT, fixedrange: true, nticks: L.nticks, tickangle: 0 },
+                yaxis: { range: [0, max], gridcolor: 'rgba(0,0,0,0.08)', tickfont: WS_FONT, fixedrange: true, zeroline: false },
+                annotations: [L.wide
+                    ? { xref: 'paper', x: 0, xanchor: 'right', xshift: -56, yref: 'paper', y: 0.5, text: label, showarrow: false, font: { size: 15, color: '#57606a' } }
+                    : { xref: 'paper', x: 0, xanchor: 'left', xshift: 12 - L.ml, yref: 'paper', y: 1, yanchor: 'bottom', yshift: 6, text: label, showarrow: false, font: { size: L.fs, color: '#57606a' } }],
+                legend: L.wide ? { x: 1, xanchor: 'left', y: 1, yanchor: 'top', font: WS_FONT, bgcolor: 'transparent' }
+                    : { orientation: 'h', x: 1, xanchor: 'right', y: 1, yanchor: 'bottom', font: WS_FONT, bgcolor: 'transparent' },
+                hovermode: 'x unified', font: WS_FONT,
+                hoverlabel: { font: { size: 16 } },
+            });
+            const cl = base('cores', m.cores * 1.04, false);
+            cl.shapes = [{ type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: m.slots, y1: m.slots, line: { color: '#57606a', width: 1, dash: 'dot' } }];
+            cl.annotations.push(L.wide
+                ? { xref: 'paper', x: 1, xshift: 14, xanchor: 'left', yref: 'y', y: m.slots, text: 'queue limit ' + m.slots, showarrow: false, font: { size: 15, color: '#57606a' } }
+                : { xref: 'paper', x: 0, xshift: 4, xanchor: 'left', yref: 'y', y: m.slots, yanchor: 'bottom', text: 'queue limit ' + m.slots, showarrow: false, font: { size: 13, color: '#57606a' } });
+            if (L.wide) cl.legend.y = 0.75;
+            Plotly.react(det.querySelector('.wsd-cores'), [
+                r && { ...r, name: 'Queue reserved', type: 'scatter', mode: 'lines', line: { color: WS_KINDS[0].color, width: 2, shape: 'hv' } },
+                b && { ...b, name: 'Busy', type: 'scatter', mode: 'lines', line: { color: WS_KINDS[1].color, width: 2 } },
+            ].filter(Boolean), cl, { responsive: true, displayModeBar: false });
+            Plotly.react(det.querySelector('.wsd-mem'), [
+                mm && { ...mm, name: 'Memory used, GiB', type: 'scatter', mode: 'lines', line: { color: WS_KINDS[2].color, width: 2 } },
+            ].filter(Boolean), { ...base('memory, GiB', m.memGiB * 1.04, true), showlegend: false }, { responsive: true, displayModeBar: false });
+        }
+
+        // Tabs: Lab (fridges, s200s, Lakeshore, Angstrom) and Workstations. The address keeps
+        // the tab and the time window, e.g. #workstations, #workstations-3d, #3d.
+        let currentTab = 'lab';
+        function selectTab(t) {
+            currentTab = t;
+            document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+            document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.id !== 'panel-' + t; });
+            // Charts drawn while their tab was hidden have no width yet. The workstation board is
+            // instead drawn afresh when it has new data or needs the other layout.
+            if (t === 'workstations') {
+                if (wsLast && (wsStale || wsLayout().wide !== wsMode)) renderWsStrip(...wsLast);
+                else document.querySelectorAll('#panel-workstations .js-plotly-plot').forEach(d => Plotly.Plots.resize(d));
+            } else {
+                document.querySelectorAll('#panel-' + t + ' .js-plotly-plot').forEach(d => Plotly.Plots.resize(d));
+            }
+        }
+        function writeHash() {
+            const parts = [];
+            if (currentTab !== 'lab') parts.push(currentTab);
+            if (currentWindow !== '24h') parts.push(currentWindow);
+            history.replaceState(null, '', parts.length ? '#' + parts.join('-') : location.pathname + location.search);
+        }
+        document.querySelectorAll('.tab').forEach(btn => {
+            btn.addEventListener('click', () => { selectTab(btn.dataset.tab); writeHash(); });
+        });
+
+        function selectWindow(w) {
+            document.querySelector('.time-btn.active').classList.remove('active');
+            document.querySelector('.time-btn[data-window="' + w + '"]').classList.add('active');
+            currentWindow = w;
+        }
+
+        document.querySelectorAll('.time-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectWindow(btn.dataset.window);
+                writeHash();
+                if (staticMode) render(); else refresh();
+            });
+        });
+
+        // A link like .../#3d or .../#workstations-3d opens on that tab and window.
+        for (const part of location.hash.slice(1).split('-')) {
+            if (part in WINDOW_HOURS) selectWindow(part);
+            else if (document.getElementById('panel-' + part)) selectTab(part);
+        }
+
+        buildCards();
+        for (const id of DF_IDS) {
+            const logCb = document.getElementById('toggle-log-' + id);
+            if (logCb) {
+                logCb.addEventListener('change', () => {
+                    mxcLogScale[id] = logCb.checked;
+                    render();
+                });
+            }
+            const cb = document.getElementById('toggle-still-' + id);
+            if (cb) {
+                cb.addEventListener('change', () => {
+                    showStill[id] = cb.checked;
+                    render();
+                });
+            }
+        }
+        for (const id of S200_IDS) {
+            const cb = document.getElementById('toggle-pressure-' + id);
+            if (cb) {
+                cb.addEventListener('change', () => {
+                    showPressure[id] = cb.checked;
+                    render();
+                });
+            }
+        }
+        buildAngstromToggles();
+        detectMode().then(() => {
+            refresh();
+            setInterval(refresh, REFRESH_MS);
+        });
+    </script>
+</body>
+</html>
